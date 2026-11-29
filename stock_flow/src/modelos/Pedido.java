@@ -111,7 +111,3 @@ public class Pedido {
 	
 	
 }
-
-enum StatusPedido{
-	CRIADO, AGUARDANDO_PAGAMENTO, PAGO, EM_PREPARACAO, ENVIADO, CONCLUIDO, CANCELADO,
-}

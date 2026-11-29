@@ -1,0 +1,11 @@
+/stock_flow/
+bin/
+build/
+target/
+
+.mvn/timing.properties
+.mvn/wrapper/maven-wrapper.jar
+
+.classpath
+.project
+.settings

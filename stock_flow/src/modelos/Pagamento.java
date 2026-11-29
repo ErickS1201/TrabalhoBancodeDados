@@ -6,6 +6,7 @@ import java.util.Date;
 
 public class Pagamento {
 	private int cod_pagamento;
+	
 	private FormaPagamento forma;
 	private StatusPagamento status;
 	private double valor;
@@ -22,6 +23,7 @@ public class Pagamento {
 		this.data_pagamento = data_pagamento;
 	}
 	public Pagamento() {
+		this.status = StatusPagamento.PROCESSADO;
 		super();
 	}
 	public Pagamento(FormaPagamento forma, StatusPagamento status, double valor, Date data_pagamento) {
@@ -72,9 +74,3 @@ public class Pagamento {
 	
 }
 
-enum FormaPagamento{
-	DEBITO, CREDITO, PIX, CARTEIRA;
-}
-enum StatusPagamento{
-	CRIADO, AGUARDANDO, PROCESSADO;
-}

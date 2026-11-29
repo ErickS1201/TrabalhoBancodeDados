@@ -2,8 +2,10 @@ package DAL;
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Scanner;
 
 import modelos.*;
+import service.Service;
 public class ProdutoDAO {
 	public ArrayList<Produto> listarProdutos(){
 		String sql = "SELECT p.*, c.* from produto p INNER JOIN categoria c ON p.cod_categoria = c.cod_categoria";
@@ -165,9 +167,8 @@ public class ProdutoDAO {
 		}
 	}
 
-		public void realizarCompra(Cliente cliente, long codProduto, int quantidade, String formaPagamento) {
+		public void realizarCompra(Cliente cliente, long codProduto, int quantidade, int forma) {
 		Produto produto = buscarPorCod(codProduto);
-
 		if (produto == null) {
 			System.out.println("Produto nao encontrado!");
 			return;
@@ -176,7 +177,7 @@ public class ProdutoDAO {
 			System.out.println("Quantidade invalida ou estoque insuficiente! Disponivel: " + produto.getQtd_estoque());
 			return;
 		}
-
+		
 		double valorTotal = produto.getPreco_produto() * quantidade;
 		Connection con = null;
 		PreparedStatement pstPag = null;
@@ -187,10 +188,16 @@ public class ProdutoDAO {
 		try {
 			con = ConexaoSGBD.getConnection();
 
-			// 1. Cria o pagamento e pega o ID gerado
-			String sqlPag = "INSERT INTO pagamento (forma_pagamento, status_pagamento) VALUES (?, 'PROCESSADO') RETURNING cod_pagamento";
+			Pagamento pg = new Pagamento();
+			if(forma == 1)pg.setForma(FormaPagamento.PIX);
+			if(forma == 2)pg.setForma(FormaPagamento.CREDITO);
+			if(forma == 3)pg.setForma(FormaPagamento.DEBITO);
+			if(forma == 4)pg.setForma(FormaPagamento.CARTEIRA);
+			pg.setStatus(StatusPagamento.CRIADO);
+			String sqlPag = "INSERT INTO pagamento (forma_pagamento, status_pagamento) VALUES (?, ?) RETURNING cod_pagamento";
 			pstPag = con.prepareStatement(sqlPag);
-			pstPag.setString(1, formaPagamento);
+			pstPag.setString(1, pg.getForma().name());
+			pstPag.setString(2, pg.getStatus().name());
 			rs = pstPag.executeQuery();
 			int codPagamento = 0;
 			if (rs.next()) {
@@ -198,32 +205,40 @@ public class ProdutoDAO {
 			}
 			rs.close();
 
-			// 2. Cria o pedido vinculado ao cliente e ao pagamento
-			String sqlPed = "INSERT INTO pedido (cod_cliente, cod_pagamento, valor_pedido, status_pedido) VALUES (?, ?, ?, 'PAGO') RETURNING cod_pedido";
+			Pedido ped = new Pedido();
+			ped.setStatus(StatusPedido.CRIADO);
+			String sqlPed = "INSERT INTO pedido (cod_cliente, cod_pagamento, valor_pedido, status_pedido) VALUES (?, ?, ?,?) RETURNING cod_pedido";
 			pstPed = con.prepareStatement(sqlPed);
 			pstPed.setInt(1, cliente.getCod_cliente());
 			pstPed.setInt(2, codPagamento);
 			pstPed.setDouble(3, valorTotal);
+			pstPed.setString(4, ped.getStatus().name());
 			rs = pstPed.executeQuery();
 			int codPedido = 0;
 			if (rs.next()) {
 				codPedido = rs.getInt("cod_pedido");
 			}
 
-			// 3. Vincula o produto ao pedido na tabela pedido_produto
-			String sqlItem = "INSERT INTO pedido_produto (cod_pedido, cod_produto, quantidade) VALUES (?, ?, ?)";
+			
+			String sqlItem = "INSERT INTO pedido_produto (cod_pedido, cod_produto, qtd_comprada, valor_venda) VALUES (?, ?, ?, ?)";
 			pstItem = con.prepareStatement(sqlItem);
 			pstItem.setInt(1, codPedido);
 			pstItem.setLong(2, codProduto);
 			pstItem.setInt(3, quantidade);
+			pstItem.setDouble(4, valorTotal);
 			pstItem.executeUpdate();
+			
 
-			// 4. Atualiza o estoque do produto
-			produto.setQtd_estoque(produto.getQtd_estoque() - quantidade);
-			atualizarProduto(codProduto, produto);
-
-			System.out.println("Compra realizada com sucesso! Pedido #" + codPedido + " - Total: R$ " + valorTotal);
-
+			System.out.println("Pedido realizado com sucesso! Pedido #" + codPedido + " - Total: R$ " + valorTotal);
+			Scanner tc = new Scanner(System.in);
+			System.out.println("Confirmar pagamento? 1-sim 2-nao");
+			int confir= tc.nextInt();
+			while(confir != 1) {
+				System.out.println("Aguardando pagamento");
+				confir = tc.nextInt();
+			}
+			Service sc = new Service();
+			if(confir == 1) sc.aprovarPedido(codPedido);
 		} catch (SQLException e) {
 			e.printStackTrace();
 		} finally {
@@ -240,7 +255,7 @@ public class ProdutoDAO {
 	}
 		public void listarPedidosCliente(int codCliente) {
 		String sql = "SELECT p.cod_pedido, p.data_pedido, p.valor_pedido, p.status_pedido, " +
-					 "pag.forma_pagamento, pr.nome_produto, pp.quantidade " +
+					 "pag.forma_pagamento, pr.nome_produto, pp.qtd_comprada " +
 					 "FROM pedido p " +
 					 "INNER JOIN pagamento pag ON p.cod_pagamento = pag.cod_pagamento " +
 					 "INNER JOIN pedido_produto pp ON p.cod_pedido = pp.cod_pedido " +
@@ -264,7 +279,7 @@ public class ProdutoDAO {
 				System.out.println(
 					"Pedido #" + rs.getInt("cod_pedido") +
 					" | Produto: " + rs.getString("nome_produto") +
-					" (Qtd: " + rs.getInt("quantidade") + ")" +
+					" (Qtd: " + rs.getInt("qtd_comprada") + ")" +
 					" | Total: R$ " + rs.getDouble("valor_pedido") +
 					" | Pagamento: " + rs.getString("forma_pagamento") +
 					" | Status: " + rs.getString("status_pedido")
